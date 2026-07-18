@@ -1,6 +1,6 @@
 eval:
   _target_: src.datasets.ASVspoofLADataset
-  data_dir: ${oc.env:ASVSPOOF_DATA_DIR,/kaggle/input/asvpoof-2019-dataset/LA/LA}
+  data_dir: ${oc.env:ASVSPOOF_DATA_DIR,/kaggle/input/datasets/awsaf49/asvpoof-2019-dataset/LA/LA}
   part: "eval"
   audio_len: 64000
   random_crop: False
