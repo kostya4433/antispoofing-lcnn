@@ -1,4 +1,5 @@
 import warnings
+from pathlib import Path
 
 import hydra
 import torch
@@ -23,6 +24,12 @@ def main(config):
         config (DictConfig): hydra experiment config.
     """
     set_random_seed(config.inferencer.seed)
+
+    # resolve checkpoint path relative to the project root
+    # (hydra can change the working directory)
+    pretrained_path = config.inferencer.get("from_pretrained")
+    if pretrained_path is not None and not Path(pretrained_path).is_absolute():
+        config.inferencer.from_pretrained = str(ROOT_PATH / pretrained_path)
 
     if config.inferencer.device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"

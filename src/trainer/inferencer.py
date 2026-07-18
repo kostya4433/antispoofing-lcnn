@@ -1,6 +1,8 @@
+import numpy as np
 import torch
 from tqdm.auto import tqdm
 
+from src.metrics.calculate_eer import compute_eer
 from src.metrics.tracker import MetricTracker
 from src.trainer.base_trainer import BaseTrainer
 
@@ -11,7 +13,8 @@ class Inferencer(BaseTrainer):
 
     The class is used to process data without
     the need of optimizers, writers, etc.
-    Required to evaluate the model on the dataset, save predictions, etc.
+    Runs the model on the given partitions and saves the scores
+    into a csv file (utt_id,score per line) for grading.
     """
 
     def __init__(
@@ -34,8 +37,7 @@ class Inferencer(BaseTrainer):
             device (str): device for tensors and model.
             dataloaders (dict[DataLoader]): dataloaders for different
                 sets of data.
-            save_path (str): path to save model predictions and other
-                information.
+            save_path (Path): path to save model predictions.
             metrics (dict): dict with the definition of metrics for
                 inference (metrics[inference]). Each metric is an instance
                 of src.metrics.BaseMetric.
@@ -97,10 +99,10 @@ class Inferencer(BaseTrainer):
     def process_batch(self, batch_idx, batch, metrics, part):
         """
         Run batch through the model, compute metrics, and
-        save predictions to disk.
+        accumulate the scores.
 
-        Save directory is defined by save_path in the inference
-        config and current partition.
+        The score of an utterance is the difference between bonafide
+        and spoof logits (higher score -> more likely bonafide).
 
         Args:
             batch_idx (int): the index of the current batch.
@@ -109,8 +111,7 @@ class Inferencer(BaseTrainer):
             metrics (MetricTracker): MetricTracker object that computes
                 and aggregates the metrics. The metrics depend on the type
                 of the partition (train or inference).
-            part (str): name of the partition. Used to define proper saving
-                directory.
+            part (str): name of the partition.
         Returns:
             batch (dict): dict-based batch containing the data from
                 the dataloader (possibly transformed via batch transform)
@@ -126,35 +127,20 @@ class Inferencer(BaseTrainer):
             for met in self.metrics["inference"]:
                 metrics.update(met.name, met(**batch))
 
-        # Some saving logic. This is an example
-        # Use if you need to save predictions on disk
-
-        batch_size = batch["logits"].shape[0]
-        current_id = batch_idx * batch_size
-
-        for i in range(batch_size):
-            # clone because of
-            # https://github.com/pytorch/pytorch/issues/1995
-            logits = batch["logits"][i].clone()
-            label = batch["labels"][i].clone()
-            pred_label = logits.argmax(dim=-1)
-
-            output_id = current_id + i
-
-            output = {
-                "pred_label": pred_label,
-                "label": label,
-            }
-
-            if self.save_path is not None:
-                # you can use safetensors or other lib here
-                torch.save(output, self.save_path / part / f"output_{output_id}.pth")
+        scores = batch["logits"][:, 1] - batch["logits"][:, 0]
+        for utt_id, score, label in zip(
+            batch["utt_id"],
+            scores.tolist(),
+            batch["labels"].tolist(),
+        ):
+            self._predictions.append((utt_id, score, label))
 
         return batch
 
     def _inference_part(self, part, dataloader):
         """
-        Run inference on a given partition and save predictions
+        Run inference on a given partition, save the scores into a csv
+        file and calculate EER (if the labels are available).
 
         Args:
             part (str): name of the partition.
@@ -167,10 +153,11 @@ class Inferencer(BaseTrainer):
         self.model.eval()
 
         self.evaluation_metrics.reset()
+        self._predictions = []
 
         # create Save dir
         if self.save_path is not None:
-            (self.save_path / part).mkdir(exist_ok=True, parents=True)
+            self.save_path.mkdir(exist_ok=True, parents=True)
 
         with torch.no_grad():
             for batch_idx, batch in tqdm(
@@ -185,4 +172,22 @@ class Inferencer(BaseTrainer):
                     metrics=self.evaluation_metrics,
                 )
 
-        return self.evaluation_metrics.result()
+        logs = self.evaluation_metrics.result()
+
+        # save scores in the grading format: utt_id,score
+        if self.save_path is not None:
+            csv_name = self.cfg_trainer.get("csv_name", f"{part}.csv")
+            csv_path = self.save_path / csv_name
+            with open(csv_path, "w") as f:
+                for utt_id, score, _ in self._predictions:
+                    f.write(f"{utt_id},{score}\n")
+            print(f"Saved {len(self._predictions)} scores to {csv_path}")
+
+        # compute EER over the whole partition if both classes are present
+        labels = np.array([elem[2] for elem in self._predictions])
+        scores = np.array([elem[1] for elem in self._predictions])
+        if (labels == 1).any() and (labels == 0).any():
+            eer, _ = compute_eer(scores[labels == 1], scores[labels == 0])
+            logs["EER"] = eer * 100
+
+        return logs
