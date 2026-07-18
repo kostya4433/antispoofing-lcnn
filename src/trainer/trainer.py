@@ -1,3 +1,6 @@
+import torch
+
+from src.metrics.calculate_eer import compute_eer
 from src.metrics.tracker import MetricTracker
 from src.trainer.base_trainer import BaseTrainer
 
@@ -46,6 +49,13 @@ class Trainer(BaseTrainer):
             self.optimizer.step()
             if self.lr_scheduler is not None:
                 self.lr_scheduler.step()
+        else:
+            # accumulate scores over the whole partition:
+            # EER cannot be averaged over batches, so we compute it
+            # once per epoch over all scores (see _evaluation_epoch)
+            scores = batch["logits"][:, 1] - batch["logits"][:, 0]
+            self._eval_scores.append(scores.detach().cpu())
+            self._eval_labels.append(batch["labels"].detach().cpu())
 
         # update metrics for each loss (in case of multiple losses)
         for loss_name in self.config.writer.loss_names:
@@ -54,6 +64,35 @@ class Trainer(BaseTrainer):
         for met in metric_funcs:
             metrics.update(met.name, met(**batch))
         return batch
+
+    def _evaluation_epoch(self, epoch, part, dataloader):
+        """
+        Evaluate model on the partition after training for an epoch.
+        In addition to the base method, computes EER over all scores
+        of the partition and logs it.
+
+        Args:
+            epoch (int): current training epoch.
+            part (str): partition to evaluate on
+            dataloader (DataLoader): dataloader for the partition.
+        Returns:
+            logs (dict): logs that contain the information about evaluation.
+        """
+        self._eval_scores = []
+        self._eval_labels = []
+
+        logs = super()._evaluation_epoch(epoch, part, dataloader)
+
+        scores = torch.cat(self._eval_scores).numpy()
+        labels = torch.cat(self._eval_labels).numpy()
+        eer, _ = compute_eer(scores[labels == 1], scores[labels == 0])
+
+        logs["EER"] = eer * 100
+        # the writer step is already set to the current epoch inside
+        # the base method, so we can just log the scalar
+        self.writer.add_scalar("EER", eer * 100)
+
+        return logs
 
     def _log_batch(self, batch_idx, batch, mode="train"):
         """
@@ -67,13 +106,10 @@ class Trainer(BaseTrainer):
             mode (str): train or inference. Defines which logging
                 rules to apply.
         """
-        # method to log data from you batch
-        # such as audio, text or images, for example
-
-        # logging scheme might be different for different partitions
-        if mode == "train":  # the method is called only every self.log_step steps
-            # Log Stuff
-            pass
-        else:
-            # Log Stuff
-            pass
+        # log the spectrogram of the first object in the batch
+        spectrogram = batch["data_object"][0].detach().cpu().squeeze(0).flip(0)
+        # min-max normalization to get a valid grayscale image
+        spectrogram = (spectrogram - spectrogram.min()) / (
+            spectrogram.max() - spectrogram.min() + 1e-6
+        )
+        self.writer.add_image("spectrogram", spectrogram.numpy())
