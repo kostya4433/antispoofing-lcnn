@@ -1,0 +1,17 @@
+device: "auto"
+# EER is calculated once per epoch over the whole partition
+# inside the Trainer, so here we only track accuracy
+train:
+  - _target_: src.metrics.ExampleMetric
+    metric:
+      _target_: torchmetrics.classification.MulticlassAccuracy
+      num_classes: 2
+    device: ${metrics.device}
+    name: "accuracy"
+inference:
+  - _target_: src.metrics.ExampleMetric
+    metric:
+      _target_: torchmetrics.classification.MulticlassAccuracy
+      num_classes: 2
+    device: ${metrics.device}
+    name: "accuracy"

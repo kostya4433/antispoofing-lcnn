@@ -1,0 +1,12 @@
+# STFT front-end is applied on the whole batch on GPU -- much faster
+# than doing it inside the dataloader workers
+train:
+  data_object:
+    _target_: src.transforms.LogSpectrogram
+    n_fft: 1024
+    hop_length: 256
+inference:
+  data_object:
+    _target_: src.transforms.LogSpectrogram
+    n_fft: 1024
+    hop_length: 256

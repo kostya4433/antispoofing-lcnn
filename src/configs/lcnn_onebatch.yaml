@@ -1,0 +1,36 @@
+# one-batch test: overfit a single fixed batch to check the pipeline.
+# the model should reach ~zero loss and EER
+defaults:
+  - model: lcnn
+  - writer: wandb
+  - metrics: asvspoof
+  - datasets: asvspoof_onebatch
+  - dataloader: asvspoof
+  - transforms: asvspoof
+  - _self_
+optimizer:
+  _target_: torch.optim.Adam
+  lr: 3e-4
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.StepLR
+  step_size: 1000
+  gamma: 1.0 # keep lr constant for the test
+loss_function:
+  _target_: src.loss.CrossEntropyLossWrapper
+  class_weights: [1.0, 9.0]
+writer:
+  run_name: "lcnn_onebatch"
+trainer:
+  log_step: 10
+  n_epochs: 100
+  epoch_len: null
+  device_tensors: ["data_object", "labels"]
+  resume_from: null
+  device: auto
+  override: True
+  monitor: "min dev_EER"
+  save_period: 1000 # we do not need checkpoints here
+  early_stop: ${trainer.n_epochs}
+  save_dir: "saved"
+  seed: 1
+  max_grad_norm: 5

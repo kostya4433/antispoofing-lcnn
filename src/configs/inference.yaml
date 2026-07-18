@@ -1,13 +1,14 @@
 defaults:
-  - model: baseline
-  - metrics: example
-  - datasets: example_eval # we do not want to run inference on training data
-  - dataloader: example
-  - transforms: example
+  - model: lcnn
+  - metrics: asvspoof
+  - datasets: asvspoof_eval # we do not want to run inference on training data
+  - dataloader: asvspoof
+  - transforms: asvspoof
   - _self_
 inferencer:
   device_tensors: ["data_object", "labels"] # which tensors should be on device (ex. GPU)
   device: auto # device name or "auto"
-  save_path: "example" # any name here, can be a dataset name
+  save_path: "eval" # any name here, can be a dataset name
+  csv_name: "predictions.csv" # rename to your_university_email.csv for submission
   seed: 1
-  from_pretrained: "saved/model_best.pth" # path to the pretrained model
+  from_pretrained: "saved/lcnn/model_best.pth" # path to the pretrained model

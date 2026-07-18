@@ -1,0 +1,19 @@
+# one-batch test: train and evaluate on the same small subset of train.
+# shuffle_index is needed to get both classes into the subset
+# (the protocol file lists bonafide utterances first).
+train:
+  _target_: src.datasets.ASVspoofLADataset
+  data_dir: ${oc.env:ASVSPOOF_DATA_DIR,/kaggle/input/asvpoof-2019-dataset/LA/LA}
+  part: "train"
+  audio_len: 64000
+  random_crop: False
+  shuffle_index: True
+  limit: 64
+dev:
+  _target_: src.datasets.ASVspoofLADataset
+  data_dir: ${oc.env:ASVSPOOF_DATA_DIR,/kaggle/input/asvpoof-2019-dataset/LA/LA}
+  part: "train"
+  audio_len: 64000
+  random_crop: False
+  shuffle_index: True
+  limit: 64
