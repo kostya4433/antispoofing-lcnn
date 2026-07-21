@@ -1,10 +1,27 @@
 # STFT front-end is applied on the whole batch on GPU -- much faster
-# than doing it inside the dataloader workers
+# than doing it inside the dataloader workers.
+# For train we also apply SpecAugment-style masking: the model easily
+# overfits to the attacks seen in train (dev EER goes to ~0), and
+# masking improves generalization to the unseen attacks of the eval set.
 train:
   data_object:
-    _target_: src.transforms.LogSpectrogram
-    n_fft: 1024
-    hop_length: 256
+    _target_: torch.nn.Sequential
+    _args_:
+      - _target_: src.transforms.LogSpectrogram
+        n_fft: 1024
+        hop_length: 256
+      - _target_: torchaudio.transforms.FrequencyMasking
+        freq_mask_param: 24
+        iid_masks: True
+      - _target_: torchaudio.transforms.FrequencyMasking
+        freq_mask_param: 24
+        iid_masks: True
+      - _target_: torchaudio.transforms.TimeMasking
+        time_mask_param: 30
+        iid_masks: True
+      - _target_: torchaudio.transforms.TimeMasking
+        time_mask_param: 30
+        iid_masks: True
 inference:
   data_object:
     _target_: src.transforms.LogSpectrogram

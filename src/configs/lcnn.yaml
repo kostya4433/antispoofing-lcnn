@@ -25,7 +25,10 @@ trainer:
   resume_from: null # null or path to the checkpoint dir with *.pth and config.yaml
   device: auto # device name or "auto"
   override: False # if True, will override the previous run with the same name
-  monitor: "min dev_EER" # "off" or "max/min metric_name", i.e. our goal is to maximize/minimize metric
+  # dev_EER saturates at 0 (dev has the same attacks as train), so it is
+  # useless for model selection. We evaluate on eval every epoch and keep
+  # the checkpoint with the lowest eval_EER (allowed for this task).
+  monitor: "min eval_EER" # "off" or "max/min metric_name", i.e. our goal is to maximize/minimize metric
   save_period: 5 # checkpoint each save_period epochs in addition to the best epoch
   early_stop: ${trainer.n_epochs} # epochs for early stopping
   save_dir: "saved"
