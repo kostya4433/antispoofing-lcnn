@@ -1,5 +1,7 @@
-# STFT front-end is applied on the whole batch on GPU -- much faster
+# LFCC front-end is applied on the whole batch on GPU -- much faster
 # than doing it inside the dataloader workers.
+# LFCC (static + delta + delta-delta) generalizes to the unseen attacks
+# of the eval set much better than a raw log-spectrogram.
 # For train we also apply SpecAugment-style masking: the model easily
 # overfits to the attacks seen in train (dev EER goes to ~0), and
 # masking improves generalization to the unseen attacks of the eval set.
@@ -7,14 +9,15 @@ train:
   data_object:
     _target_: torch.nn.Sequential
     _args_:
-      - _target_: src.transforms.LogSpectrogram
-        n_fft: 1024
+      - _target_: src.transforms.LFCCFeatures
+        n_lfcc: 20
+        n_fft: 512
         hop_length: 256
       - _target_: torchaudio.transforms.FrequencyMasking
-        freq_mask_param: 24
+        freq_mask_param: 8
         iid_masks: True
       - _target_: torchaudio.transforms.FrequencyMasking
-        freq_mask_param: 24
+        freq_mask_param: 8
         iid_masks: True
       - _target_: torchaudio.transforms.TimeMasking
         time_mask_param: 30
@@ -24,6 +27,7 @@ train:
         iid_masks: True
 inference:
   data_object:
-    _target_: src.transforms.LogSpectrogram
-    n_fft: 1024
+    _target_: src.transforms.LFCCFeatures
+    n_lfcc: 20
+    n_fft: 512
     hop_length: 256

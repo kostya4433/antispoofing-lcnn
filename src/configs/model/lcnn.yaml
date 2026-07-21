@@ -1,6 +1,7 @@
 _target_: src.model.LCNN
 n_class: 2
-dropout: 0.7
-# (channels, n_freq, n_frames) of the input spectrogram:
-# n_freq = n_fft // 2 + 1, n_frames = audio_len // hop_length + 1
-input_shape: [1, 513, 251]
+dropout: 0.5
+# (channels, n_freq, n_frames) of the input LFCC features:
+# n_freq = 3 * n_lfcc (static + delta + delta-delta),
+# n_frames = audio_len // hop_length + 1
+input_shape: [1, 60, 251]

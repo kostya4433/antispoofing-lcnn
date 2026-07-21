@@ -7,8 +7,9 @@ defaults:
   - transforms: asvspoof
   - _self_
 optimizer:
-  _target_: torch.optim.Adam
+  _target_: torch.optim.AdamW
   lr: 3e-4
+  weight_decay: 1e-4
 lr_scheduler:
   # the scheduler is stepped after every batch
   _target_: torch.optim.lr_scheduler.StepLR
